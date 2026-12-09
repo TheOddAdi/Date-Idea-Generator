@@ -1,0 +1,81 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#ff4d8d">
+    <title>Date Generator - Login</title>
+    <link rel="icon" href="/favicon.svg">
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/login.css">
+</head>
+<body>
+    <div class="login-container">
+        <div class="card login-card">
+            <h1>Date Generator ❤️</h1>
+            <p class="small">Just for us.</p>
+
+            <form id="loginForm">
+                <label for="password">Password</label>
+
+                <input
+                    type="password"
+                    id="password"
+                    placeholder="Enter our password"
+                    autocomplete="current-password"
+                    maxlength="256"
+                    required
+                >
+
+                <button id="loginBtn" type="submit">
+                    Unlock ❤️
+                </button>
+
+                <p id="loginError" role="alert"></p>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById("loginForm");
+        const button = document.getElementById("loginBtn");
+        const error = document.getElementById("loginError");
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            button.disabled = true;
+            button.textContent = "Unlocking...";
+            error.textContent = "";
+
+            try {
+                const response = await fetch("/api/login", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        password: document.getElementById("password").value
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || "Login failed");
+                }
+
+                window.location.replace("/");
+
+            } catch (err) {
+                error.textContent = err.message;
+            } finally {
+                button.disabled = false;
+                button.textContent = "Unlock ❤️";
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import { loadData, saveData } from "./storage.js";
+import { loadData, createIdea, updateIdea, deleteIdea } from "./storage.js";
 import { generateDate } from "./generator.js";
 
 const generateBtn = document.getElementById("generateBtn");
@@ -45,8 +45,19 @@ let selectedItemLocation = "";
 let editingItem = null;
 
 async function init() {
-    data = await loadData();
-    renderManageList();
+    generateBtn.disabled = true;
+    manageBtn.disabled = true;
+
+    try {
+        data = await loadData();
+        renderManageList();
+
+        generateBtn.disabled = false;
+        manageBtn.disabled = false;
+    } catch (error) {
+        console.error("Failed to load ideas:", error);
+        result.textContent = "Unable to load date ideas. Please refresh.";
+    }
 }
 
 function getCurrentFilters() {
@@ -56,6 +67,15 @@ function getCurrentFilters() {
         setting: settingFilter ? settingFilter.value : "",
         location: selectedLocation
     };
+}
+
+function escapeHTML(value) {
+    return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
 }
 
 function formatDetails(category, item) {
@@ -102,8 +122,8 @@ function createResultCard(category, item, index = 0) {
                 <h2>${title}</h2>
                 <button class="icon-btn refresh-btn" data-category="${category}" type="button" aria-label="${label}">↻</button>
             </div>
-            <p>${item?.name || ""}</p>
-            <p class="small">${formatDetails(category, item)}</p>
+            <p>${escapeHTML(item?.name)}</p>
+            <p class="small">${escapeHTML(formatDetails(category, item))}</p>
         </div>
     `;
 }
@@ -124,8 +144,8 @@ function renderResult(date, refreshedCategory = null) {
                     <h2>${refreshedCategory === "restaurant" ? "🍽 Restaurant" : refreshedCategory === "activity" ? "🎯 Activity" : "🍨 Dessert"}</h2>
                     <button class="icon-btn refresh-btn" data-category="${refreshedCategory}" type="button" aria-label="Regenerate ${refreshedCategory}">↻</button>
                 </div>
-                <p>${item.name}</p>
-                <p class="small">${formatDetails(refreshedCategory, item)}</p>
+                <p>${escapeHTML(item.name)}</p>
+                <p class="small">${escapeHTML(formatDetails(refreshedCategory, item))}</p>
             `;
             card.classList.remove("is-refreshing");
             void card.offsetWidth;
@@ -240,12 +260,12 @@ function renderManageList() {
             return `
                 <li>
                     <div>
-                        <strong>${item.name}</strong>
-                        <div class="small">${details.join(" • ")}</div>
+                        <strong>${escapeHTML(item.name)}</strong>
+                        <div class="small">${escapeHTML(details.join(" • "))}</div>
                     </div>
                     <div class="actions-inline">
-                        <button class="icon-btn" data-category="${activeCategory}" data-name="${item.name}">Edit</button>
-                        <button class="icon-btn" data-category="${activeCategory}" data-name="${item.name}">Remove</button>
+                        <button class="icon-btn" data-category="${activeCategory}" data-id="${escapeHTML(item.id)}">Edit</button>
+                        <button class="icon-btn" data-category="${activeCategory}" data-id="${escapeHTML(item.id)}">Remove</button>
                     </div>
                 </li>
             `;
@@ -255,6 +275,7 @@ function renderManageList() {
 
 function setActiveTab(category) {
     activeCategory = category;
+    resetEditor();
 
     tabButtons.forEach((button) => {
         button.classList.toggle("active", button.dataset.tab === category);
@@ -287,89 +308,72 @@ function resetEditor() {
     editStatus.textContent = "";
 }
 
+
 async function addItem() {
     const name = itemName.value.trim();
-    if (!name) {
-        return;
-    }
 
+    if (!name) return;
+
+    const category = activeCategory;
     const itemData = {
-        name
+        name,
+        location: isDessertCategory() ? "" : selectedItemLocation,
+        budget: isDessertCategory() ? "" : itemBudget.value,
+        duration: isActivityCategory() ? itemDuration.value : "",
+        setting: isActivityCategory() ? itemSetting.value : ""
     };
 
-    if (!isDessertCategory() && selectedItemLocation) {
-        itemData.location = selectedItemLocation;
-    }
-
-    if (!isDessertCategory() && itemBudget.value) {
-        itemData.budget = itemBudget.value;
-    }
-
-    if (isActivityCategory() && itemDuration.value) {
-        itemData.duration = itemDuration.value;
-    }
-    if (isActivityCategory() && itemSetting && itemSetting.value) {
-        itemData.setting = itemSetting.value;
-    }
-
-    if (!data[activeCategory]) {
-        data[activeCategory] = [];
-    }
-
-    if (editingItem) {
-        const index = data[activeCategory].findIndex((item) => item.name === editingItem.name && item.location === editingItem.location && item.budget === editingItem.budget);
-        if (index >= 0) {
-            data[activeCategory][index] = { ...data[activeCategory][index], ...itemData };
-        }
-    } else {
-        data[activeCategory].push(itemData);
-    }
-
     addItemBtn.disabled = true;
-    showSpinner('Saving…');
+    showSpinner("Saving…");
+
     try {
-        await saveData(data);
+        if (editingItem) {
+            await updateIdea(editingItem.id, itemData);
+        } else {
+            await createIdea(category, itemData);
+        }
+
+        data = await loadData();
         renderManageList();
         resetEditor();
-    } catch (err) {
-        console.error('Save failed', err);
-        editStatus.textContent = 'Save failed. See console.';
+
+    } catch (error) {
+        console.error("Save failed:", error);
+        editStatus.textContent = error.message;
     } finally {
         addItemBtn.disabled = false;
         hideSpinner();
     }
 }
 
-async function removeItem(category, name) {
-    if (!data[category]) {
-        return;
-    }
+async function removeItem(category, id) {
+    if (!data[category]) return;
 
-    data[category] = data[category].filter((item) => item.name !== name);
-    showSpinner('Removing…');
+    showSpinner("Removing…");
+
     try {
-        await saveData(data);
-        renderManageList();
-    } catch (err) {
-        console.error('Remove failed', err);
-        // revert in-memory change by reloading from DB
-        try {
-            data = await loadData();
-            renderManageList();
-        } catch (e) {
-            console.error('Failed to reload data after failed remove', e);
+        await deleteIdea(id);
+        data = await loadData();
+
+        if (editingItem?.id === id) {
+            resetEditor();
         }
+
+        renderManageList();
+    } catch (error) {
+        console.error("Remove failed:", error);
+        editStatus.textContent = error.message;
     } finally {
         hideSpinner();
     }
 }
 
-function editItem(category, name) {
+function editItem(category, id) {
     if (!data[category]) {
         return;
     }
 
-    const item = data[category].find((entry) => entry.name === name);
+    const item = data[category].find((entry) => entry.id === id);
     if (!item) {
         return;
     }
@@ -455,17 +459,16 @@ addItemBtn.addEventListener("click", addItem);
 
 manageList.addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-category]");
-    if (!button) {
-        return;
-    }
 
-    const { category, name } = button.dataset;
+    if (!button) return;
+
+    const { category, id } = button.dataset;
     const action = button.textContent.trim().toLowerCase();
 
     if (action === "edit") {
-        editItem(category, name);
-    } else {
-        await removeItem(category, name);
+        editItem(category, id);
+    } else if (action === "remove") {
+        await removeItem(category, id);
     }
 });
 

@@ -1,0 +1,47 @@
+
+.login-container {
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    box-sizing: border-box;
+}
+
+.login-card {
+    width: 100%;
+    max-width: 380px;
+    text-align: center;
+    padding: 32px;
+    box-sizing: border-box;
+}
+
+#loginForm {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 24px;
+    text-align: left;
+}
+
+#password {
+    width: 100%;
+    box-sizing: border-box;
+    font-size: 16px;
+}
+
+#loginBtn {
+    width: 100%;
+    margin-top: 8px;
+}
+
+#loginError {
+    color: #d6336c;
+    font-size: 14px;
+    text-align: center;
+    margin: 0;
+}
+
+#loginError:empty {
+    display: none;
+}

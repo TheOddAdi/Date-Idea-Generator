@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+.env.*
+__pycache__
+*.pyc
+*.csv
+*.sql
+.venv
+node_modules
+.vscode
